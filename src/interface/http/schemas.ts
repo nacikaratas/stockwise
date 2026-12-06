@@ -76,3 +76,4 @@ export const explodeQuerySchema = z.object({
 export const warehouseQuerySchema = z.object({ warehouseId: uuid.optional() });
 export const limitSchema = z.object({ limit: z.coerce.number().int().min(1).max(500).default(50) });
 export const productQuerySchema = z.object({ productId: uuid.optional() });
+export const daysSchema = z.object({ days: z.coerce.number().int().min(1).max(730).default(90) });

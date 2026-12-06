@@ -14,6 +14,7 @@ import {
   bomLineSchema,
   createProductSchema,
   createWarehouseSchema,
+  daysSchema,
   explodeQuerySchema,
   idParamSchema,
   issueSchema,
@@ -178,6 +179,21 @@ export class InventoryController {
   }
 
   // ---- alerts & forecasting ----------------------------------------------------------------
+
+  @Get('products/:id/demand')
+  @ApiOperation({ summary: 'Daily issued quantity for the last N days (gap-filled with zeros)' })
+  async demand(
+    @Param('id', id()) productId: string,
+    @Query(new ZodPipe(daysSchema)) q: { days: number },
+  ) {
+    const to = new Date();
+    const from = new Date(to.getTime() - (q.days - 1) * 86_400_000);
+    return this.repo.demandHistory(
+      productId,
+      from.toISOString().slice(0, 10),
+      to.toISOString().slice(0, 10),
+    );
+  }
 
   @Get('alerts/low-stock')
   @ApiOperation({ summary: 'Products at or below their reorder point, most urgent first' })
