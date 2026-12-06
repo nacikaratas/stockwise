@@ -186,7 +186,7 @@ export class InventoryController {
     @Param('id', id()) productId: string,
     @Query(new ZodPipe(daysSchema)) q: { days: number },
   ) {
-    const to = new Date();
+    const to = new Date(Date.now() - 86_400_000); // complete days only
     const from = new Date(to.getTime() - (q.days - 1) * 86_400_000);
     return this.repo.demandHistory(
       productId,

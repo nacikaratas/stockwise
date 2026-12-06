@@ -83,10 +83,12 @@ export class InventoryService {
   async refreshForecast(productId: string): Promise<ReorderSuggestion> {
     const product = await this.requireProduct(productId);
     const today = this.clock.now();
+    // Complete days only: today is still being booked, so it would look like a false drop in demand.
+    const last = new Date(today.getTime() - DAY_MS);
     const from = isoDay(
-      new Date(today.getTime() - (this.forecastSettings.historyDays - 1) * DAY_MS),
+      new Date(last.getTime() - (this.forecastSettings.historyDays - 1) * DAY_MS),
     );
-    const history = await this.repo.demandHistory(productId, from, isoDay(today));
+    const history = await this.repo.demandHistory(productId, from, isoDay(last));
     const activeDays = history.filter((p) => p.quantity > 0).length;
     if (activeDays < this.forecastSettings.minHistoryDays) {
       throw new DomainError(

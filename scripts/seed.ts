@@ -168,7 +168,8 @@ export async function seed(): Promise<void> {
     const weekday = (at.getUTCDay() + 6) % 7;
     for (const p of PLANS) {
       const have = onHand.get(p.sku) ?? 0;
-      if (have < p.restockBelow) {
+      // Products flagged leaveOnHand stop being restocked for two weeks: they drift below their reorder point.
+      if (have < p.restockBelow && !(p.leaveOnHand !== undefined && d <= 14)) {
         const cost = p.cost[0] + r() * (p.cost[1] - p.cost[0]);
         await call('POST', '/movements/receipt', {
           productId: ids[p.sku],
@@ -205,19 +206,6 @@ export async function seed(): Promise<void> {
     }
   }
 
-  // Leave a few products below their reorder point so the alert panel has something to say.
-  for (const p of PLANS.filter((x) => x.leaveOnHand !== undefined)) {
-    const have = onHand.get(p.sku) ?? 0;
-    const drain = have - (p.leaveOnHand as number);
-    if (drain > 0) {
-      await call('POST', '/movements/issue', {
-        productId: ids[p.sku],
-        warehouseId: main,
-        qty: drain,
-        reference: 'bulk order',
-      });
-    }
-  }
   console.log('seeded', Object.keys(ids).length, 'products');
 }
 
