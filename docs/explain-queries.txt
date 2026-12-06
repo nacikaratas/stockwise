@@ -1,0 +1,87 @@
+-- scratch DB: 300000 movements, 200000 cost layers (only 40 still open), 3279 BOM tree rows below the root
+-- sizes: cost_layers 21 MB; partial open-layer index 16 kB vs 13 MB for a full index; demand index 15 MB
+
+-- 1. FIFO consumption of 25 units: lock open layers, window-function plan, UPDATE (rolled back)
+CTE Scan on upd (actual time=0.945..1.012 rows=3 loops=1)
+  Buffers: shared hit=86
+  CTE locked
+    ->  LockRows (actual time=0.023..0.046 rows=40 loops=1)
+          Buffers: shared hit=42
+          ->  Index Scan using cost_layers_open_idx on cost_layers (actual time=0.016..0.025 rows=40 loops=1)
+                Index Cond: ((product_id = '00000000-0000-4000-8000-000000000001'::uuid) AND (warehouse_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid))
+                Filter: (remaining_qty > 0)
+                Buffers: shared hit=2
+  CTE upd
+    ->  Update on cost_layers l (actual time=0.943..1.008 rows=3 loops=1)
+          Buffers: shared hit=86
+          ->  Nested Loop (actual time=0.730..0.781 rows=3 loops=1)
+                Buffers: shared hit=54
+                ->  Subquery Scan on p (actual time=0.702..0.748 rows=3 loops=1)
+                      Filter: (p.take > 0)
+                      Rows Removed by Filter: 37
+                      Buffers: shared hit=42
+                      ->  WindowAgg (actual time=0.095..0.137 rows=40 loops=1)
+                            Buffers: shared hit=42
+                            ->  Sort (actual time=0.077..0.080 rows=40 loops=1)
+                                  Sort Key: locked.received_at, locked.id
+                                  Sort Method: quicksort  Memory: 27kB
+                                  Buffers: shared hit=42
+                                  ->  CTE Scan on locked (actual time=0.025..0.061 rows=40 loops=1)
+                                        Buffers: shared hit=42
+                ->  Index Scan using cost_layers_pkey on cost_layers l (actual time=0.009..0.009 rows=1 loops=3)
+                      Index Cond: (id = p.id)
+                      Buffers: shared hit=12
+Planning:
+  Buffers: shared hit=44
+Planning Time: 0.603 ms
+Execution Time: 1.276 ms
+
+-- 2. recursive CTE: explode an 8-level BOM (10 x 3-way fan-out per level)
+Aggregate (actual time=7.879..7.881 rows=1 loops=1)
+  Buffers: shared hit=24
+  CTE tree
+    ->  Recursive Union (actual time=0.011..5.079 rows=3279 loops=1)
+          Buffers: shared hit=24
+          ->  Seq Scan on bom_lines b (actual time=0.010..0.025 rows=3 loops=1)
+                Filter: ((parent_id = '10000000-0000-4000-8000-000000000000'::uuid) AND (valid_during @> CURRENT_DATE))
+                Rows Removed by Filter: 207
+                Buffers: shared hit=3
+          ->  Hash Join (actual time=0.234..0.516 rows=468 loops=7)
+                Hash Cond: (b_1.parent_id = t.component_id)
+                Join Filter: (b_1.component_id <> ALL (t.path))
+                Buffers: shared hit=21
+                ->  Seq Scan on bom_lines b_1 (actual time=0.003..0.036 rows=210 loops=7)
+                      Filter: (valid_during @> CURRENT_DATE)
+                      Buffers: shared hit=21
+                ->  Hash (actual time=0.214..0.214 rows=468 loops=7)
+                      Buckets: 4096 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 485kB
+                      ->  WorkTable Scan on tree t (actual time=0.001..0.066 rows=468 loops=7)
+                            Filter: (depth < 20)
+  ->  CTE Scan on tree (actual time=7.875..7.875 rows=0 loops=1)
+        Filter: (depth = 8)
+        Rows Removed by Filter: 3279
+        Buffers: shared hit=24
+Planning:
+  Buffers: shared hit=106
+Planning Time: 0.979 ms
+Execution Time: 8.389 ms
+
+-- 3. gap-filled daily demand, last 120 days of one product (≈5,400 ISSUE rows)
+Sort (actual time=1.758..1.763 rows=120 loops=1)
+  Sort Key: g.d
+  Sort Method: quicksort  Memory: 30kB
+  Buffers: shared hit=1355
+  ->  HashAggregate (actual time=1.701..1.734 rows=120 loops=1)
+        Group Key: g.d
+        Batches: 1  Memory Usage: 64kB
+        Buffers: shared hit=1355
+        ->  Nested Loop Left Join (actual time=0.088..1.527 rows=1083 loops=1)
+              Buffers: shared hit=1355
+              ->  Function Scan on generate_series g (actual time=0.043..0.050 rows=120 loops=1)
+              ->  Index Scan using stock_movements_demand_idx on stock_movements m (actual time=0.003..0.011 rows=8 loops=120)
+                    Index Cond: ((product_id = '00000000-0000-4000-8000-000000000002'::uuid) AND (occurred_at >= (g.d AT TIME ZONE 'UTC'::text)) AND (occurred_at < ((g.d + '1 day'::interval) AT TIME ZONE 'UTC'::text)))
+                    Buffers: shared hit=1355
+Planning:
+  Buffers: shared hit=81
+Planning Time: 0.917 ms
+Execution Time: 1.896 ms
