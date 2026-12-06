@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: stockwise
+      POSTGRES_PASSWORD: stockwise
+      POSTGRES_DB: stockwise
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockwise -d stockwise"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  forecast:
+    build: ./forecast
+    ports:
+      - "8000:8000"
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://stockwise:stockwise@db:5432/stockwise
+      FORECAST_URL: http://forecast:8000
+      CORS_ORIGIN: http://localhost:3001
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      forecast:
+        condition: service_started
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:3000
+    ports:
+      - "3001:3001"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

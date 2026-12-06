@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+.git
+docs
+test
+.env
+admin
+forecast
+web
