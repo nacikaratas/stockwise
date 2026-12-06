@@ -31,18 +31,18 @@ function build(repo: FakeRepository, forecaster = new FakeForecastClient()) {
 }
 
 describe('InventoryService', () => {
-  it('rejects a transfer to the same warehouse before touching the database', () => {
+  it('rejects a transfer to the same warehouse before touching the database', async () => {
     const { service } = build(new FakeRepository(product));
-    expect(() =>
+    await expect(
       service.transfer({ productId: 'p1', fromWarehouseId: 'w', toWarehouseId: 'w', qty: 1 }),
-    ).toThrow(DomainError);
+    ).rejects.toBeInstanceOf(DomainError);
   });
 
-  it('rejects a self-referencing BOM line', () => {
+  it('rejects a self-referencing BOM line', async () => {
     const { service } = build(new FakeRepository(product));
-    expect(() => service.addBomLine({ parentId: 'x', componentId: 'x', qtyPer: '1' })).toThrow(
-      /itself/,
-    );
+    await expect(
+      service.addBomLine({ parentId: 'x', componentId: 'x', qtyPer: '1' }),
+    ).rejects.toThrow(/itself/);
   });
 
   describe('forecast refresh', () => {

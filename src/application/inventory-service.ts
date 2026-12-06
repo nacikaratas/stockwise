@@ -34,7 +34,7 @@ export class InventoryService {
     private readonly forecastSettings: ForecastSettings,
   ) {}
 
-  receive(
+  async receive(
     command: Omit<ReceiptCommand, 'occurredAt'> & { occurredAt?: Date },
   ): Promise<MovementResult> {
     if (toTicks(command.unitCost) < 0n)
@@ -42,13 +42,13 @@ export class InventoryService {
     return this.repo.receive({ ...command, occurredAt: command.occurredAt ?? this.clock.now() });
   }
 
-  issue(
+  async issue(
     command: Omit<IssueCommand, 'occurredAt'> & { occurredAt?: Date },
   ): Promise<MovementResult> {
     return this.repo.issue({ ...command, occurredAt: command.occurredAt ?? this.clock.now() });
   }
 
-  transfer(
+  async transfer(
     command: Omit<TransferCommand, 'occurredAt'> & { occurredAt?: Date },
   ): Promise<TransferResult> {
     if (command.fromWarehouseId === command.toWarehouseId) {
@@ -57,7 +57,7 @@ export class InventoryService {
     return this.repo.transfer({ ...command, occurredAt: command.occurredAt ?? this.clock.now() });
   }
 
-  addBomLine(line: NewBomLine): Promise<{ id: number }> {
+  async addBomLine(line: NewBomLine): Promise<{ id: number }> {
     if (line.parentId === line.componentId) {
       throw new DomainError('BOM_CYCLE', 'A product cannot be a component of itself');
     }
